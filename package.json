@@ -1,0 +1,19 @@
+{
+  "name": "gta-city",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GTA — لعبة عالم مفتوح: مدينة وسيارات ومهام وشرطة",
+  "scripts": {
+    "start": "node server.js",
+    "icons": "python3 tools/make_icons.py",
+    "sync": "cap sync android",
+    "apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

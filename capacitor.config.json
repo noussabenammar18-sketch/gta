@@ -1,0 +1,8 @@
+{
+  "appId": "com.gta.app",
+  "appName": "GTA",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

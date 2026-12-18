@@ -1,0 +1,436 @@
+// GTA: الواجهة، الإدخال، الحفظ، وحلقة اللعبة
+import { Game } from './game.js';
+import { Sfx } from './sfx.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('game');
+const ctx = canvas.getContext('2d');
+const mm = $('minimap');
+const mmCtx = mm.getContext('2d');
+const SAVE_KEY = 'gta_save_v1';
+const sfx = new Sfx();
+const input = { jx: 0, jy: 0, fire: false, sprint: false, keys: new Set(), kfire: false, ksprint: false };
+const hudCache = {};
+let started = false;
+let paused = true;
+let dead = false;
+let saveT = 0;
+let W = 0;
+let H = 0;
+let DPR = 1;
+let zoomBase = 1;
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+function getSave() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+  } catch (e) {
+    return null;
+  }
+}
+function saveGame() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(game.getSave()));
+  } catch (e) {
+    /* ignore */
+  }
+}
+function clearSave() {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+const hooks = {
+  toast,
+  sfx,
+  onWasted,
+  onRespawn: endWasted,
+  onSave: saveGame,
+};
+const game = new Game(hooks);
+game.input = input;
+window.__gta = game;
+window.__gtaInput = input;
+window.__gtaUi = { start, pause: togglePause };
+
+function toast(msg, kind = 'info') {
+  const box = $('toasts');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  box.appendChild(el);
+  while (box.children.length > 3) box.removeChild(box.firstChild);
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 350);
+  }, 2400);
+}
+
+function setText(id, v) {
+  if (hudCache[id] === v) return;
+  hudCache[id] = v;
+  $(id).textContent = v;
+}
+
+// ===== حجم الشاشة =====
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  zoomBase = clamp(Math.min(W, H) / 500, 0.58, 1.42);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ===== الشاشات =====
+function helpHTML() {
+  return `
+    <div class="help">
+      <div><b>📱 الهاتف:</b> العصا للحركة والقيادة · 🔥 إطلاق / فرامل يد · 🚗 استقلال ونزول · 🏃 جري · 🔁 تبديل السلاح</div>
+      <div><b>⌨️ الكمبيوتر:</b> WASD حركة · F استقلال · مسافة إطلاق · Shift جري · Q تبديل السلاح · P إيقاف</div>
+    </div>`;
+}
+
+function showStart() {
+  started = false;
+  paused = true;
+  dead = false;
+  const overlay = $('overlay');
+  overlay.classList.add('show');
+  const sv = getSave();
+  const btn = sv
+    ? `<button class="btn primary" id="continueBtn">▶ متابعة اللعب</button>
+       <button class="btn" id="newBtn">🔄 لعبة جديدة</button>`
+    : `<button class="btn primary" id="newBtn">▶ ابدأ اللعب</button>`;
+  overlay.innerHTML = `
+    <div class="screen">
+      <div class="logo">GTA<small>مدينة الجريمة · عالم مفتوح</small></div>
+      <p class="lead">سيارات · مهام · أسلحة · شرطة · مدينة كبيرة</p>
+      <div class="menu">${btn}</div>
+      ${helpHTML()}
+      <div class="foot">الإصدار <span id="ver"></span></div>
+    </div>`;
+  $('ver').textContent = window.APP_VERSION || '1.0.0';
+  if (sv) {
+    $('continueBtn').addEventListener('click', () => start(getSave()));
+    $('newBtn').addEventListener('click', () => {
+      clearSave();
+      start(null);
+    });
+  } else {
+    $('newBtn').addEventListener('click', () => start(null));
+  }
+}
+
+function start(saved) {
+  $('overlay').classList.remove('show');
+  started = true;
+  paused = false;
+  dead = false;
+  saveT = 0;
+  game.newGame(saved || null);
+  sfx.ac();
+  if (!saved) toast('💡 اتبع العلامة الصفراء لبدء المهام', 'info');
+}
+
+function togglePause() {
+  if (!started || dead) return;
+  paused = !paused;
+  const overlay = $('overlay');
+  if (!paused) {
+    overlay.classList.remove('show');
+    input.fire = false;
+    input.kfire = false;
+    input.keys.clear();
+    return;
+  }
+  overlay.classList.add('show');
+  overlay.innerHTML = `
+    <div class="screen">
+      <h2 class="ptitle">⏸ إيقاف مؤقت</h2>
+      <p class="lead">${game.mission && game.mission.def ? '📋 ' + game.mission.def.title : ''}</p>
+      <div class="menu">
+        <button class="btn primary" id="resumeBtn">▶ متابعة</button>
+        <button class="btn" id="restartBtn">🔄 بدء لعبة جديدة</button>
+        <button class="btn" id="quitBtn">🏠 القائمة الرئيسية</button>
+      </div>
+      ${helpHTML()}
+    </div>`;
+  $('resumeBtn').addEventListener('click', togglePause);
+  $('restartBtn').addEventListener('click', () => {
+    clearSave();
+    overlay.classList.remove('show');
+    paused = false;
+    dead = false;
+    started = true;
+    game.newGame(null);
+  });
+  $('quitBtn').addEventListener('click', () => {
+    saveGame();
+    showStart();
+  });
+}
+
+function onWasted() {
+  dead = true;
+  input.fire = false;
+  input.kfire = false;
+  input.keys.clear();
+  input.jx = 0;
+  input.jy = 0;
+  const overlay = $('overlay');
+  overlay.classList.add('show');
+  overlay.innerHTML = `
+    <div class="screen wasted">
+      <h2 class="wtitle">💀 لقد أُصبت!</h2>
+      <p class="lead">سيتم نقلك إلى المستشفى... (تخسر 10% من مالك)</p>
+      <div class="menu"><button class="btn primary" id="respawnBtn">🏥 النهوض الآن</button></div>
+    </div>`;
+  $('respawnBtn').addEventListener('click', () => game.respawnNow());
+}
+
+function endWasted() {
+  dead = false;
+  $('overlay').classList.remove('show');
+  paused = false;
+}
+
+// ===== الإدخال: عصا التحكم =====
+const joy = $('joy');
+const knob = $('knob');
+let joyId = null;
+function setJoy(e) {
+  const r = joy.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  let dx = (e.clientX - cx) / (r.width / 2);
+  let dy = (e.clientY - cy) / (r.height / 2);
+  const m = Math.hypot(dx, dy);
+  if (m > 1) {
+    dx /= m;
+    dy /= m;
+  }
+  input.jx = dx;
+  input.jy = dy;
+  const k = (r.width / 2) * 0.42;
+  knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+}
+function endJoy(e) {
+  if (joyId === null || (e && e.pointerId !== joyId)) return;
+  joyId = null;
+  input.jx = 0;
+  input.jy = 0;
+  knob.style.transform = 'translate(0, 0)';
+}
+joy.addEventListener('pointerdown', (e) => {
+  if (!started || paused || dead) return;
+  e.preventDefault();
+  joyId = e.pointerId;
+  try {
+    joy.setPointerCapture(e.pointerId);
+  } catch (err) {
+    /* ignore */
+  }
+  setJoy(e);
+});
+joy.addEventListener('pointermove', (e) => {
+  if (e.pointerId === joyId) setJoy(e);
+});
+joy.addEventListener('pointerup', endJoy);
+joy.addEventListener('pointercancel', endJoy);
+joy.addEventListener('lostpointercapture', endJoy);
+
+// ===== أزرار اللمس =====
+function bindHold(el, on, off) {
+  el.addEventListener('pointerdown', (e) => {
+    if (!started || paused || dead) return;
+    e.preventDefault();
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch (err) {
+      /* ignore */
+    }
+    el.classList.add('down');
+    on();
+  });
+  const end = () => {
+    el.classList.remove('down');
+    off();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', end);
+}
+bindHold($('fireBtn'), () => (input.fire = true), () => (input.fire = false));
+bindHold($('sprintBtn'), () => (input.sprint = true), () => (input.sprint = false));
+
+function tap(el, fn) {
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    fn();
+  });
+}
+tap($('carBtn'), () => {
+  if (started && !paused && !dead) game.action();
+});
+tap($('wpnBtn'), () => {
+  if (started && !paused && !dead) game.switchWeapon();
+});
+$('pauseBtn').addEventListener('click', togglePause);
+$('muteBtn').addEventListener('click', () => {
+  sfx.setMuted(!sfx.muted);
+  $('muteBtn').textContent = sfx.muted ? '🔇' : '🔊';
+});
+$('muteBtn').textContent = sfx.muted ? '🔇' : '🔊';
+$('buyKit').addEventListener('click', () => game.buy('kit'));
+$('buySmg').addEventListener('click', () => game.buy('smg'));
+
+// ===== الإدخال: لوحة المفاتيح =====
+const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+window.addEventListener('keydown', (e) => {
+  if (KEYMAP[e.code]) {
+    input.keys.add(KEYMAP[e.code]);
+    e.preventDefault();
+  }
+  if (e.code === 'Space') {
+    input.kfire = true;
+    e.preventDefault();
+  }
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.ksprint = true;
+  if (e.repeat) return;
+  if (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter') {
+    if (started && !paused && !dead) game.action();
+  }
+  if (e.code === 'KeyQ') {
+    if (started && !paused && !dead) game.switchWeapon();
+  }
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (started) togglePause();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (KEYMAP[e.code]) input.keys.delete(KEYMAP[e.code]);
+  if (e.code === 'Space') input.kfire = false;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.ksprint = false;
+});
+
+window.addEventListener('pagehide', () => {
+  if (started) saveGame();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && started && !paused && !dead) togglePause();
+});
+
+// ===== واجهة HUD =====
+function updateHud() {
+  const p = game.player;
+  setText('money', '$' + p.money);
+  if (hudCache.hp !== p.hp) {
+    hudCache.hp = p.hp;
+    $('hpBar').style.width = clamp(p.hp, 0, 100) + '%';
+  }
+  if (hudCache.armor !== p.armor) {
+    hudCache.armor = p.armor;
+    $('armorBar').style.width = clamp(p.armor, 0, 100) + '%';
+  }
+  if (hudCache.wanted !== p.wanted) {
+    hudCache.wanted = p.wanted;
+    const spans = $('stars').children;
+    for (let i = 0; i < spans.length; i++) spans[i].classList.toggle('on', i < p.wanted);
+  }
+  if (p.weapon === 'smg') {
+    setText('wName', 'رشاش');
+    setText('ammo', String(p.ammoSmg));
+  } else {
+    setText('wName', 'مسدس');
+    setText('ammo', String(p.ammoPistol));
+  }
+  const m = game.mission;
+  setText('mTitle', p.dead ? '💀 أُصبت' : m ? '📋 ' + m.def.title : '⏳ المهمة التالية');
+  setText('mText', p.dead ? 'سيتم نقلك إلى المستشفى...' : game.missionText || '');
+  $('missionBox').style.display = p.dead || !started ? 'none' : '';
+
+  const c = p.inCar;
+  if (c) {
+    setText('speedo', Math.round(Math.abs(c.speed) * 0.22) + ' كم/س');
+    if (hudCache.speedShown !== true) {
+      hudCache.speedShown = true;
+      $('speedo').style.display = 'block';
+    }
+  } else if (hudCache.speedShown !== false) {
+    hudCache.speedShown = false;
+    $('speedo').style.display = 'none';
+  }
+
+  const act = game.getAction();
+  const icon = started && !paused && !dead ? act.icon : '✋';
+  setText('carBtn', icon);
+  $('carBtn').classList.toggle('dim', !started || paused || dead || act.type === 'none');
+
+  const shop = game.getShop();
+  const showShop = shop.near && started && !paused && !dead;
+  $('shopPanel').classList.toggle('show', showShop);
+  $('buyKit').disabled = shop.money < 50;
+  $('buySmg').style.display = shop.smgOwned ? 'none' : 'flex';
+  $('buySmg').disabled = shop.money < 250;
+
+  let hint = '';
+  if (started && !paused && !dead) {
+    if (showShop) hint = '🛒 متجر الأسلحة — اختر من اللوحة';
+    else if (act.text) hint = act.text;
+  }
+  if (hudCache.hint !== hint) {
+    hudCache.hint = hint;
+    $('hint').textContent = hint;
+    $('hint').style.display = hint ? 'block' : 'none';
+  }
+}
+
+// ===== حلقة اللعبة =====
+let lastTs = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.035, (ts - lastTs) / 1000 || 0.016);
+  lastTs = ts;
+  if (started && !paused) game.step(dt);
+  game.render(ctx, W, H, DPR, zoomBase);
+  game.drawMinimap(mmCtx, 264);
+  updateHud();
+  if (started && !paused && !dead) {
+    saveT += dt;
+    if (saveT > 5) {
+      saveT = 0;
+      saveGame();
+    }
+  }
+}
+
+// عامل خدمة للمتصفح فقط (التطبيق المثبت يعمل دون إنترنت)
+const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if (isNative) {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => regs.forEach((r) => r.unregister()))
+      .catch(() => {});
+  }
+  if ('caches' in window) {
+    caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+  }
+} else if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+showStart();
+requestAnimationFrame((ts) => {
+  lastTs = ts;
+  requestAnimationFrame(frame);
+});

@@ -1,0 +1,111 @@
+name: بناء تطبيق GTA (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: تنزيل ملفات المشروع
+        uses: actions/checkout@v4
+
+      - name: تجهيز Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: تجهيز Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: تثبيت الحزم
+        run: npm install --no-audit --no-fund
+
+      - name: إنشاء مشروع أندرويد
+        run: npx cap add android
+
+      - name: ترقية رقم الإصدار ومسح بيانات النسخ القديمة
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          run = "${{ github.run_number }}"
+          g = pathlib.Path('android/app/build.gradle')
+          s = g.read_text()
+          s = re.sub(r'versionCode \d+', f'versionCode {run}', s)
+          s = re.sub(r'versionName "[^"]*"', f'versionName "1.0.{run}"', s)
+          g.write_text(s)
+          v = pathlib.Path('www/js/version.js')
+          v.write_text("// app version\nwindow.APP_VERSION = '1.0.%s';\n" % run)
+          PY
+          cat > android/app/src/main/java/com/gta/app/MainActivity.java <<'JAVA'
+          package com.gta.app;
+
+          import android.content.SharedPreferences;
+          import android.os.Bundle;
+          import android.webkit.WebStorage;
+          import androidx.activity.EdgeToEdge;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  // امسح بيانات النسخة القديمة مرة واحدة بعد كل تحديث للتطبيق
+                  // حتى لا تظهر اللعبة القديمة المخزنة في WebView
+                  try {
+                      SharedPreferences prefs = getSharedPreferences("gta_app", MODE_PRIVATE);
+                      int current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                      if (prefs.getInt("cleared_version", 0) != current) {
+                          WebStorage.getInstance().deleteAllData();
+                          deleteDatabase("webview.db");
+                          deleteDatabase("webviewCache.db");
+                          prefs.edit().putInt("cleared_version", current).apply();
+                      }
+                  } catch (Exception e) {
+                      // تجاهل أي خطأ في المسح
+                  }
+                  super.onCreate(savedInstanceState);
+                  EdgeToEdge.enable(this);
+              }
+          }
+          JAVA
+
+      - name: توليد الأيقونات وشاشات البداية
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/make_icons.py
+
+      - name: مزامنة ملفات الويب مع مشروع أندرويد
+        run: npx cap sync android
+
+      - name: بناء ملف APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: رفع ملف APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: نشر ملف APK في Release للتحميل المباشر
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: GTA - إصدار ${{ github.run_number }}
+          body: |
+            ملف APK جاهز للتثبيت على الهاتف.
+            حمّل الملف من قسم Assets بالأسفل ثم افتحه على الهاتف للتثبيت.
+            رقم الإصدار داخل التطبيق: 1.0.${{ github.run_number }}
+          files: android/app/build/outputs/apk/debug/app-debug.apk

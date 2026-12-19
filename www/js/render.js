@@ -1,64 +1,21 @@
-// GTA: مشهد اللعبة ثلاثي الأبعاد (عالم، سيارات، شخصيات، مؤثرات)
+// GTA: مشهد اللعبة ثلاثي الأبعاد (عالم، سيارات، شخصيات، مؤثرات) مع خامات
 import { BLOCK, HALF, GRID, WORLD, POI } from './world.js';
-import { CAR_TYPES } from './game.js';
 import {
-  col, SPECIAL_HEIGHT, bHeight, clamp, frac, beginFrame, useOpaque, useTransparent, drawOpaque, drawTransparent,
+  col, SPECIAL_HEIGHT, bHeight, clamp, frac, mat, beginFrame, useOpaque, useTransparent, drawOpaque, drawTransparent,
   hquad, face, aabb, rbox, bill, beam, ring, projectPoint,
   C_ASPHALT, C_DASH, C_WALK, C_PARK, C_WATER, C_LOT, C_WIN, C_WINDARK, C_TRUNK, C_LEAF1, C_LEAF2, C_LEAF3,
-  C_POLE, C_LAMP, C_GLASS, C_TIRE, C_HEAD, C_TAIL, C_TAXI, C_RED, C_BLUE, C_PANTS, C_SKIN, C_GUN, C_FLASH,
-  C_YELLOW, C_BULLET_P, C_BULLET_E, C_BARBG, C_BARHP, C_HPGREEN, C_POOL,
+  C_POLE, C_LAMP, C_YELLOW, C_BULLET_P, C_BULLET_E, C_BARBG, C_BARHP, C_HPGREEN, C_POOL, C_RED, C_BLUE, C_FLASH,
 } from './gl3d.js';
+import {
+  T_PLAIN, T_ASPHALT, T_WALK, T_GRASS, T_WATER, T_WALL, T_BRICK, T_ROOF, T_LOT, T_LEAF,
+} from './tex.js';
+import { drawCar, drawPerson } from './models.js';
 import { drawMinimap } from './minimap.js';
 
 export { SPECIAL_HEIGHT, projectPoint, drawMinimap };
 
-// ===== رسم العناصر =====
-function drawCar(g, c, t) {
-  const D = CAR_TYPES[c.type];
-  const l = D.l, w = D.w;
-  const body = col(c.color);
-  const a = c.angle;
-  rbox(c.x, c.y, a, -l / 2, l / 2, -w / 2, w / 2, 5, 16, body, 1.35, 1);
-  rbox(c.x, c.y, a, -l * 0.2, l * 0.16, -w / 2 + 3, w / 2 - 3, 16, 25, C_GLASS, 1.5, 1);
-  rbox(c.x, c.y, a, -l * 0.17, l * 0.13, -w / 2 + 5, w / 2 - 5, 25, 28, body, 1.25, 1);
-  for (const f of [-l * 0.29, l * 0.29]) {
-    for (const r of [-1, 1]) {
-      const r0 = r > 0 ? w / 2 - 3 : -w / 2 - 2;
-      const r1 = r > 0 ? w / 2 + 2 : -w / 2 + 3;
-      rbox(c.x, c.y, a, f - 6, f + 6, r0, r1, 0, 11, C_TIRE, 1, 1);
-    }
-  }
-  for (const r of [-1, 1]) {
-    const rr0 = r * (w / 2 - 8);
-    rbox(c.x, c.y, a, l / 2 - 1, l / 2 + 1.5, rr0 - 4, rr0 + 4, 8, 13, C_HEAD, 2.4, 1);
-    rbox(c.x, c.y, a, -l / 2 - 1.5, -l / 2 + 1, rr0 - 4, rr0 + 4, 8, 13, C_TAIL, 2.4, 1);
-  }
-  if (c.type === 'taxi') rbox(c.x, c.y, a, -5, 7, -7, 7, 28, 36, C_TAXI, 2.2, 1);
-  if (c.type === 'police') {
-    const f = Math.floor(t * 9) % 2 === 0;
-    rbox(c.x, c.y, a, -5, 5, -11, -0.5, 28, 34, f ? C_RED : C_BLUE, 2.4, 1);
-    rbox(c.x, c.y, a, -5, 5, 0.5, 11, 28, 34, f ? C_BLUE : C_RED, 2.4, 1);
-  }
-}
-
-function drawPerson(x, z, ang, bodyHex, o) {
-  const body = col(bodyHex);
-  if (o.down) {
-    rbox(x, z, ang, -13, 13, -7, 7, 1, 9, body, 1.35, 1);
-    rbox(x, z, ang, 13, 22, -4.5, 4.5, 1, 9, o.skin ? col(o.skin) : C_SKIN, 1.35, 1);
-    return;
-  }
-  const bob = o.bob || 0;
-  rbox(x, z, ang, -4, 4, -7, -1.5, bob, 14, C_PANTS, 1.25, 1);
-  rbox(x, z, ang, -4, 4, 1.5, 7, bob, 14, C_PANTS, 1.25, 1);
-  rbox(x, z, ang, -5, 5, -8, 8, 14 + bob, 27 + bob, body, 1.35, 1);
-  if (o.arms) {
-    rbox(x, z, ang, -2, 3, -11, -8, 15 + bob, 26 + bob, body, 1.2, 1);
-    rbox(x, z, ang, -2, 3, 8, 11, 15 + bob, 26 + bob, body, 1.2, 1);
-  }
-  rbox(x, z, ang, -4.5, 4.5, -4.5, 4.5, 27 + bob, 36 + bob, o.skin ? col(o.skin) : C_SKIN, 1.4, 1);
-  if (o.gun) rbox(x, z, ang, 5, 17, 1, 4, 20 + bob, 23 + bob, C_GUN, 1.6, 1);
-}
+const C_UNIT = col('#8b94a6');
+const C_TANK = col('#6b7280');
 
 // ===== الرسم الرئيسي =====
 export function renderGame(g, glc, w, h, dpr, zoomBase) {
@@ -107,10 +64,12 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
   const t = g.time;
   const zMax = ez - 30;
 
-  // ===== الأرض =====
+  // ===== الأرض (أسفلت بخامة) =====
+  mat(T_ASPHALT, 260);
   hquad(-2500, -2500, 6800, 6800, 0, C_ASPHALT, 1, 1);
 
   // خطوط منتصف الشوارع
+  mat(-1);
   const yA = Math.max(0, Math.floor((cam.y - 1800) / 48) * 48);
   const yB = Math.min(WORLD, cam.y + back);
   for (let i = 0; i <= GRID; i++) {
@@ -137,15 +96,21 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     if (b.y > zMax || b.y + b.h < cam.y - 1900) continue;
     if (b.x > cam.x + 2000 || b.x + b.w < cam.x - 2000) continue;
     if (b.type === 'park') {
+      mat(T_GRASS, 110);
       hquad(b.x, b.y, b.x + b.w, b.y + b.h, 0.3, C_PARK, 1, 1);
+      mat(T_WALK, 90);
       const m = b.w / 2;
       hquad(b.x + m - 9, b.y, b.x + m + 9, b.y + b.h, 0.55, C_WALK, 1, 1);
       hquad(b.x, b.y + m - 9, b.x + b.w, b.y + m + 9, 0.55, C_WALK, 1, 1);
     } else if (b.type === 'water') {
+      mat(T_WALK, 90);
       hquad(b.x, b.y, b.x + b.w, b.y + b.h, 0.3, C_WALK, 1, 1);
+      mat(T_WATER, 170);
       hquad(b.x + 16, b.y + 16, b.x + b.w - 16, b.y + b.h - 16, 0.45, C_WATER, 1, 1);
     } else if (b.type === 'lot') {
+      mat(T_LOT, 150);
       hquad(b.x, b.y, b.x + b.w, b.y + b.h, 0.3, C_LOT, 1, 1);
+      mat(-1);
       for (let k = 0; k < 8; k++) {
         const xx = b.x + 34 + k * 66;
         if (xx > b.x + b.w - 24) break;
@@ -153,11 +118,13 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
         hquad(xx, b.y + b.h - 130, xx + 3, b.y + b.h - 30, 0.5, C_WALK, 1.1, 1);
       }
     } else {
+      mat(T_WALK, 100);
       hquad(b.x, b.y, b.x + b.w, b.y + b.h, 0.3, C_WALK, 1, 1);
     }
   }
 
   // حلقات الأماكن المهمة
+  mat(-1);
   for (const k of ['gun', 'hospital']) {
     const q = POI[k];
     const dx = q.x - cam.x, dz = q.y - cam.y;
@@ -194,14 +161,36 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     const hgt = bHeight(b);
     const c = col(b.color);
     const k = b.special ? 1.85 : 1.7;
+    // الجدران: طوب أو خرسانة حسب المبنى
+    const brick = frac(b.win * 3.71) > 0.45;
+    mat(brick ? T_BRICK : T_WALL, brick ? 130 : 170);
     aabb(b.x, b.y, b.x + b.w, b.y + b.h, 0, hgt, c, k, 1);
-
+    // السطح
+    mat(T_ROOF, 120);
+    hquad(b.x, b.y, b.x + b.w, b.y + b.h, hgt + 0.5, c, k * 0.9, 1);
+    // تفاصيل السطح: وحدات تكييف وخزانات
+    if (!b.special && d2 < 1700 * 1700) {
+      mat(T_WALL, 140);
+      const n = 1 + Math.floor(frac(b.win * 7.7) * 3);
+      for (let q = 0; q < n; q++) {
+        const f1 = frac(b.win * (3.1 + q * 1.7));
+        const f2 = frac(b.win * (5.3 + q * 2.3));
+        const rx = b.x + 22 + f1 * Math.max(1, b.w - 78);
+        const rz = b.y + 22 + f2 * Math.max(1, b.h - 68);
+        aabb(rx, rz, rx + 34, rz + 26, hgt, hgt + 18, C_UNIT, 1.5, 1);
+        if (frac(b.win * (2.9 + q * 0.7)) > 0.6) {
+          const tx = b.x + 22 + f2 * Math.max(1, b.w - 78), tz = b.y + 22 + f1 * Math.max(1, b.h - 68);
+          aabb(tx, tz, tx + 26, tz + 26, hgt, hgt + 30, C_TANK, 1.5, 1);
+        }
+      }
+    }
+    mat(-1);
     const zf = b.y + b.h + 0.9;
     // لافتة المكان المهم
     if (b.special && b.sign) {
       const sc = col(b.sign);
       const cxs = b.x + b.w / 2;
-      face(cxs - 84, b.y * 0 + 18, zf + 1, cxs + 84, 18, zf + 1, cxs + 84, 56, zf + 1, cxs - 84, 56, zf + 1, sc, 1.15, 1);
+      face(cxs - 84, 18, zf + 1, cxs + 84, 18, zf + 1, cxs + 84, 56, zf + 1, cxs - 84, 56, zf + 1, sc, 1.15, 1);
       face(cxs - 74, 24, zf + 1.3, cxs + 74, 24, zf + 1.3, cxs + 74, 50, zf + 1.3, cxs - 74, 50, zf + 1.3, col('#0b1120'), 1, 1);
     }
     // نوافذ الواجهة الأمامية والجانبية
@@ -230,7 +219,9 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     if (tr.y > zMax) continue;
     const dx = tr.x - cam.x, dz = tr.y - cam.y;
     if (dx * dx + dz * dz > 1500 * 1500) continue;
+    mat(-1);
     aabb(tr.x - 4, tr.y - 4, tr.x + 4, tr.y + 4, 0, 16, C_TRUNK, 1.6, 1);
+    mat(T_LEAF, 55);
     const s = tr.r * 0.62;
     aabb(tr.x - s, tr.y - s, tr.x + s, tr.y + s, 14, 32, C_LEAF1, 1.5, 1);
     aabb(tr.x - s * 0.76, tr.y - s * 0.76, tr.x + s * 0.76, tr.y + s * 0.76, 32, 48, C_LEAF2, 1.5, 1);
@@ -238,6 +229,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
   }
 
   // ===== السيارات =====
+  mat(-1);
   for (const c of g.cars) {
     if (c.dead || c.y > zMax) continue;
     const dx = c.x - cam.x, dz = c.y - cam.y;
@@ -257,6 +249,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     drawPerson(ped.x, ped.y, ped.ang || 0, ped.color, {
       down: !!ped.down,
       bob: ped.down ? 0 : Math.abs(Math.sin(t * 9 + ped.x * 0.05)) * 1.5,
+      swing: Math.sin(t * 9 + ped.x * 0.05),
       arms: d2 < 650 * 650,
       skin: ped.skin,
     });
@@ -267,7 +260,9 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     if (d2 > 1500 * 1500) continue;
     drawPerson(cop.x, cop.y, cop.angle || 0, '#1d4ed8', {
       gun: true,
+      cap: '#0b1220',
       bob: Math.abs(Math.sin(t * 9 + cop.x * 0.05)) * 1.8,
+      swing: Math.sin(t * 9 + cop.x * 0.05),
       arms: d2 < 650 * 650,
       skin: '#93c5fd',
     });
@@ -279,7 +274,9 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     if (d2 > 1500 * 1500) continue;
     drawPerson(gr.x, gr.y, gr.angle || 0, '#7e22ce', {
       gun: true,
+      cap: '#3b0764',
       bob: Math.abs(Math.sin(t * 9 + gr.x * 0.05)) * 1.8,
+      swing: Math.sin(t * 9 + gr.x * 0.05),
       arms: d2 < 650 * 650,
       skin: '#d8b4fe',
     });
@@ -290,6 +287,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
       gun: true,
       arms: true,
       bob: moving ? Math.abs(Math.sin(t * 10)) * 2.2 : 0,
+      swing: moving ? Math.sin(t * 10) : 0,
       skin: '#fcd9b6',
     });
   }

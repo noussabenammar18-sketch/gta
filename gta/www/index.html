@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05070d">
+  <meta name="description" content="GTA — لعبة عالم مفتوح ثلاثية الأبعاد: مدينة كبيرة، سيارات، مهام، أسلحة وشرطة">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GTA">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <title>GTA — مدينة الجريمة</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+    <div id="vignette"></div>
+    <div id="dmgFlash"></div>
+    <div id="labels"></div>
+    <div id="floats"></div>
+
+    <div id="hud">
+      <div class="hud-tl">
+        <div class="map-wrap"><canvas id="minimap" width="264" height="264"></canvas></div>
+        <div class="mission-box" id="missionBox">
+          <div class="m-title" id="mTitle"></div>
+          <div class="m-text" id="mText"></div>
+        </div>
+      </div>
+
+      <div class="hud-tr">
+        <div class="money" id="money">$0</div>
+        <div class="stars" id="stars" aria-label="مستوى المطلوبية">
+          <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
+        </div>
+        <div class="bars">
+          <div class="bar hp"><i id="hpBar"></i></div>
+          <div class="bar ar"><i id="armorBar"></i></div>
+        </div>
+        <div class="weapon-chip">🔫 <span id="wName">مسدس</span> <b id="ammo">40</b></div>
+        <div class="hud-btns">
+          <button id="pauseBtn" class="icon-btn" aria-label="إيقاف مؤقت">⏸</button>
+          <button id="settingsBtn" class="icon-btn" aria-label="إعدادات">⚙️</button>
+          <button id="muteBtn" class="icon-btn" aria-label="الصوت">🔊</button>
+        </div>
+      </div>
+
+      <div id="toasts"></div>
+      <div id="speedo" class="speedo"></div>
+      <div id="hint" class="hint"></div>
+
+      <div id="shopPanel" class="shop-panel">
+        <div class="shop-title">🛒 متجر الأسلحة</div>
+        <button class="shop-btn" id="buyKit"><span>❤️ عتاد كامل + ذخيرة</span><b>$50</b></button>
+        <button class="shop-btn" id="buySmg"><span>🔫 رشاش + 160 طلقة</span><b>$250</b></button>
+      </div>
+
+      <div class="controls">
+        <div id="joy" class="joy"><div id="knob" class="knob"></div></div>
+        <div id="dpad" class="dpad" aria-label="أزرار الاتجاهات">
+          <button class="dpad-btn up" data-dir="up" aria-label="أعلى">▲</button>
+          <button class="dpad-btn left" data-dir="left" aria-label="يسار">◀</button>
+          <button class="dpad-btn right" data-dir="right" aria-label="يمين">▶</button>
+          <button class="dpad-btn down" data-dir="down" aria-label="أسفل">▼</button>
+        </div>
+        <div class="btns">
+          <button id="carBtn" class="tbtn mid" aria-label="استقلال / نزول">✋</button>
+          <button id="sprintBtn" class="tbtn small" aria-label="جري">🏃</button>
+          <button id="wpnBtn" class="tbtn small" aria-label="تبديل السلاح">🔁</button>
+          <button id="fireBtn" class="tbtn big" aria-label="إطلاق / فرامل">🔥</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settingsOverlay" class="overlay">
+      <div class="screen" id="settingsScreen"></div>
+    </div>
+
+    <div id="overlay" class="overlay"></div>
+  </div>
+
+  <script src="js/version.js"></script>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/audio.js"></script>
+  <script type="module" src="js/districts.js"></script>
+</body>
+</html>

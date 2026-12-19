@@ -66,7 +66,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
 
   // ===== الأرض (أسفلت بخامة) =====
   mat(T_ASPHALT, 260);
-  hquad(-2500, -2500, 6800, 6800, 0, C_ASPHALT, 1, 1);
+  hquad(-2000, -2000, WORLD + 2000, WORLD + 2000, 0, C_ASPHALT, 1, 1);
 
   // خطوط منتصف الشوارع
   mat(-1);
@@ -185,6 +185,11 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
       }
     }
     mat(-1);
+    // هوائي أعلى الأبراج
+    if (hgt > 400) {
+      aabb(bx - 3, bz - 3, bx + 3, bz + 3, hgt, hgt + 46, C_POLE, 1.3, 1);
+      aabb(bx - 5, bz - 5, bx + 5, bz + 5, hgt + 46, hgt + 54, C_LAMP, 2, 1);
+    }
     const zf = b.y + b.h + 0.9;
     // لافتة المكان المهم
     if (b.special && b.sign) {
@@ -196,7 +201,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
     // نوافذ الواجهة الأمامية والجانبية
     if (d2 < 1600 * 1600) {
       const wy0 = b.special ? 68 : 22;
-      for (let wy = wy0; wy + 22 < hgt - 12; wy += 40) {
+      for (let wy = wy0; wy + 22 < Math.min(hgt - 12, 540); wy += 40) {
         for (let wx = b.x + 18; wx + 20 < b.x + b.w - 14; wx += 38) {
           face(wx, wy, zf, wx + 20, wy, zf, wx + 20, wy + 22, zf, wx, wy + 22, zf, winLit(wx, wy, b.win) ? C_WIN : C_WINDARK, 1, 1);
         }
@@ -205,7 +210,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
       if (cam.x < b.x) sx = b.x - 0.9;
       else if (cam.x > b.x + b.w) sx = b.x + b.w + 0.9;
       if (sx !== null) {
-        for (let wy = wy0; wy + 22 < hgt - 12; wy += 40) {
+        for (let wy = wy0; wy + 22 < Math.min(hgt - 12, 540); wy += 40) {
           for (let wz = b.y + 18; wz + 20 < b.y + b.h - 14; wz += 38) {
             face(sx, wy, wz, sx, wy, wz + 20, sx, wy + 22, wz + 20, sx, wy + 22, wz, winLit(wz + 91, wy + 17, b.win) ? C_WIN : C_WINDARK, 1, 1);
           }

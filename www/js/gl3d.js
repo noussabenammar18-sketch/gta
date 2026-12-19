@@ -4,7 +4,7 @@ export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const frac = (x) => x - Math.floor(x);
 export const SPECIAL_HEIGHT = 230; // ارتفاع مبانٍ الأماكن المهمة
-export const bHeight = (b) => (b.special ? SPECIAL_HEIGHT : 150 + Math.floor(frac(b.win * 13.73) * 4) * 70);
+export const bHeight = (b) => (b.special ? SPECIAL_HEIGHT : Math.round((150 + Math.floor(frac(b.win * 13.73) * 4) * 70) * (b.hf || 1)));
 
 // ===== الألوان =====
 export const FOG = [0.1, 0.16, 0.27];
@@ -249,88 +249,4 @@ export function rbox(cx, cz, ang, f0, f1, r0, r1, y0, y1, c, k, a) {
   face(x01, y0, z01, x11, y0, z11, x11, y1, z11, x01, y1, z01, c, k * shadeN(-sa, 0, ca), a);
   face(x00, y0, z00, x10, y0, z10, x10, y1, z10, x00, y1, z00, c, k * shadeN(sa, 0, -ca), a);
 }
-// عناصر بلا خامة (شفافة أو مسطحة)
-export function bill(x, y, z, hw, hh, c, k, a) {
-  const r = Math.min(1, c[0] * k), g = Math.min(1, c[1] * k), b = Math.min(1, c[2] * k);
-  const rx = camRight[0] * hw, ry = camRight[1] * hw, rz = camRight[2] * hw;
-  const ux = camUp[0] * hh, uy = camUp[1] * hh, uz = camUp[2] * hh;
-  const t0 = curTile; curTile = -1;
-  putV(x - rx - ux, y - ry - uy, z - rz - uz, r, g, b, a);
-  putV(x + rx - ux, y + ry - uy, z + rz - uz, r, g, b, a);
-  putV(x + rx + ux, y + ry + uy, z + rz + uz, r, g, b, a);
-  putV(x - rx - ux, y - ry - uy, z - rz - uz, r, g, b, a);
-  putV(x + rx + ux, y + ry + uy, z + rz + uz, r, g, b, a);
-  putV(x - rx + ux, y - ry + uy, z - rz + uz, r, g, b, a);
-  curTile = t0;
-}
-// عمود ضوء شفاف (علامة المهمة)
-export function beam(x, z, hw, h, c, aBot, aTop) {
-  const rx = camRight[0] * hw, rz = camRight[2] * hw;
-  const r = c[0], g = c[1], b = c[2];
-  const t0 = curTile; curTile = -1;
-  putV(x - rx, 0, z - rz, r, g, b, aBot);
-  putV(x + rx, 0, z + rz, r, g, b, aBot);
-  putV(x + rx, h, z + rz, r, g, b, aTop);
-  putV(x - rx, 0, z - rz, r, g, b, aBot);
-  putV(x + rx, h, z + rz, r, g, b, aTop);
-  putV(x - rx, h, z - rz, r, g, b, aTop);
-  curTile = t0;
-}
-// حلقة على الأرض
-export function ring(x, z, r0, r1, y, c, a, seg) {
-  const r = c[0], g = c[1], b = c[2];
-  const t0 = curTile; curTile = -1;
-  for (let i = 0; i < seg; i++) {
-    const a0 = (i / seg) * TAU, a1 = ((i + 1) / seg) * TAU;
-    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-    putV(x + c0 * r0, y, z + s0 * r0, r, g, b, a, x + c0 * r1, z + s0 * r1);
-    putV(x + c0 * r1, y, z + s0 * r1, r, g, b, a, x + c0 * r1, z + s0 * r1);
-    putV(x + c1 * r1, y, z + s1 * r1, r, g, b, a, x + c1 * r1, z + s1 * r1);
-    putV(x + c0 * r0, y, z + s0 * r0, r, g, b, a, x + c0 * r0, z + s0 * r0);
-    putV(x + c1 * r1, y, z + s1 * r1, r, g, b, a, x + c1 * r1, z + s1 * r1);
-    putV(x + c1 * r0, y, z + s1 * r0, r, g, b, a, x + c1 * r0, z + s1 * r0);
-  }
-  curTile = t0;
-}
-
-// ===== الطبقات =====
-export function useOpaque() {
-  T = op;
-  op.n = 0;
-}
-export function useTransparent() {
-  T = tr;
-  tr.n = 0;
-}
-function drawPass(arr) {
-  if (!arr.n) return;
-  gl.bufferData(gl.ARRAY_BUFFER, arr.b.subarray(0, arr.n), gl.DYNAMIC_DRAW);
-  const sb = STRIDE * 4;
-  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, sb, 0);
-  gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, sb, 12);
-  gl.vertexAttribPointer(aUV, 3, gl.FLOAT, false, sb, 28);
-  gl.drawArrays(gl.TRIANGLES, 0, arr.n / STRIDE);
-}
-export function drawOpaque() {
-  drawPass(op);
-}
-export function drawTransparent() {
-  gl.enable(gl.BLEND);
-  gl.depthMask(false);
-  drawPass(tr);
-  gl.depthMask(true);
-  gl.disable(gl.BLEND);
-}
-
-// تحويل نقطة في العالم إلى إحداثيات الشاشة (للنصوص فوق اللعبة)
-export function projectPoint(g, x, y, z) {
-  const m = g._vp;
-  if (!m) return { vis: false, x: 0, y: 0 };
-  const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-  if (cw <= 0.01) return { vis: false, x: 0, y: 0 };
-  const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
-  const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
-  const nx = cx / cw;
-  const ny = cy / cw;
-  return { vis: true, x: (nx * 0.5 + 0.5) * g._pw, y: (1 - (ny * 0.5 + 0.5)) * g._ph };
-}
+// عناصر بل تأخيرات

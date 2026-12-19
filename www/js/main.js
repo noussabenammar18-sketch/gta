@@ -1,10 +1,12 @@
 // GTA: الواجهة، الإدخال، الحفظ، وحلقة اللعبة
 import { Game } from './game.js';
 import { Sfx } from './sfx.js';
+import { projectPoint, SPECIAL_HEIGHT } from './render.js';
+import { POI, BLOCK, HALF, ROAD } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
-const ctx = canvas.getContext('2d');
+const gl = canvas.getContext('webgl', { antialias: true, alpha: false }) || canvas.getContext('experimental-webgl');
 const mm = $('minimap');
 const mmCtx = mm.getContext('2d');
 const SAVE_KEY = 'gta_save_v1';
@@ -84,6 +86,77 @@ function resize() {
   canvas.width = Math.round(W * DPR);
   canvas.height = Math.round(H * DPR);
   zoomBase = clamp(Math.min(W, H) / 500, 0.58, 1.42);
+}
+
+// ===== نصوص فوق العالم: أسماء الأماكن والأرقام الطائرة =====
+const labelEls = {};
+function initLabels() {
+  const box = $('labels');
+  for (const k of Object.keys(POI)) {
+    const el = document.createElement('div');
+    el.className = 'poi-label';
+    el.textContent = POI[k].label;
+    el.style.color = POI[k].color;
+    box.appendChild(el);
+    const cell = POI[k].cell;
+    labelEls[k] = {
+      el,
+      x: cell[0] * BLOCK + HALF + (BLOCK - ROAD) / 2,
+      z: cell[1] * BLOCK + HALF + (BLOCK - ROAD) / 2,
+    };
+  }
+}
+function updateLabels() {
+  const p = game.player;
+  const ent = p.inCar || p;
+  for (const k in labelEls) {
+    const L = labelEls[k];
+    const dx = L.x - ent.x;
+    const dz = L.z - ent.y;
+    let show = started && dx * dx + dz * dz < 1250 * 1250;
+    if (show) {
+      const pr = projectPoint(game, L.x, SPECIAL_HEIGHT + 28, L.z);
+      if (!pr.vis || pr.x < -60 || pr.x > W + 60 || pr.y < 0 || pr.y > H) show = false;
+      else {
+        L.el.style.left = pr.x + 'px';
+        L.el.style.top = pr.y + 'px';
+      }
+    }
+    const d = show ? 'block' : 'none';
+    if (L.el.style.display !== d) L.el.style.display = d;
+  }
+}
+const floatPool = [];
+function updateFloats() {
+  const ts = game.texts;
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i];
+    let el = floatPool[i];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'float';
+      $('floats').appendChild(el);
+      floatPool[i] = el;
+    }
+    const pr = projectPoint(game, t.x, 42, t.y);
+    if (pr.vis) {
+      if (el.style.display !== 'block') el.style.display = 'block';
+      el.style.left = pr.x + 'px';
+      el.style.top = pr.y + 'px';
+      el.style.opacity = String(clamp(t.life * 1.4, 0, 1));
+      if (el._s !== t.str) {
+        el._s = t.str;
+        el.textContent = t.str;
+      }
+      if (el._c !== t.color) {
+        el._c = t.color;
+        el.style.color = t.color;
+      }
+    } else if (el.style.display !== 'none') el.style.display = 'none';
+  }
+  for (let i = ts.length; i < floatPool.length; i++) {
+    if (floatPool[i].style.display !== 'none') floatPool[i].style.display = 'none';
+  }
 }
 window.addEventListener('resize', resize);
 resize();
@@ -373,6 +446,16 @@ function updateHud() {
   setText('carBtn', icon);
   $('carBtn').classList.toggle('dim', !started || paused || dead || act.type === 'none');
 
+  // وميض الضرر على الشاشة
+  let fa = 0;
+  if (p.hpFlash > 0) fa = Math.min(0.35, p.hpFlash * 1.3);
+  else if (!p.dead && p.hp < 30) fa = 0.06 + 0.04 * Math.sin(game.time * 5);
+  fa = Math.round(fa * 100) / 100;
+  if (hudCache.flash !== fa) {
+    hudCache.flash = fa;
+    $('dmgFlash').style.opacity = String(fa);
+  }
+
   const shop = game.getShop();
   const showShop = shop.near && started && !paused && !dead;
   $('shopPanel').classList.toggle('show', showShop);
@@ -399,9 +482,11 @@ function frame(ts) {
   const dt = Math.min(0.035, (ts - lastTs) / 1000 || 0.016);
   lastTs = ts;
   if (started && !paused) game.step(dt);
-  game.render(ctx, W, H, DPR, zoomBase);
+  if (gl) game.render(gl, W, H, DPR, zoomBase);
   game.drawMinimap(mmCtx, 264);
   updateHud();
+  updateFloats();
+  updateLabels();
   if (started && !paused && !dead) {
     saveT += dt;
     if (saveT > 5) {
@@ -411,7 +496,7 @@ function frame(ts) {
   }
 }
 
-// عامل خدمة للمتصفح فقط (التطبيق المثبت يعمل دون إنترنت)
+// عامل الخدمة للمتصفح فقط (التطبيق المثبت يعمل دون إنترنت)
 const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 if (isNative) {
   if ('serviceWorker' in navigator) {
@@ -429,6 +514,13 @@ if (isNative) {
   });
 }
 
+initLabels();
+if (!gl) {
+  const overlay = $('overlay');
+  overlay.classList.add('show');
+  overlay.innerHTML =
+    '<div class="screen"><h2 class="ptitle">⚠️ الرسم ثلاثي الأبعاد غير مدعوم</h2><p class="lead">هذا الجهاز أو المتصفح لا يدعم WebGL. جرّب تحديث المتصفح أو تثبيت التطبيق على الهاتف.</p></div>';
+}
 showStart();
 requestAnimationFrame((ts) => {
   lastTs = ts;

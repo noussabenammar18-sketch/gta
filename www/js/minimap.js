@@ -3,6 +3,8 @@ import { BLOCK, ROAD, GRID, WORLD, POI } from './world.js';
 
 const TAU = Math.PI * 2;
 const POI_KEYS = Object.keys(POI);
+// ألوان الأحياء على الخريطة
+const ZONE_TINT = { D: '#25405e', R: '#1e4030', O: '#47362c', I: '#35383f', P: '#19395c' };
 
 export function drawMinimap(g, mc, size) {
   const s = size / WORLD;
@@ -10,7 +12,13 @@ export function drawMinimap(g, mc, size) {
   mc.clearRect(0, 0, size, size);
   mc.fillStyle = '#0a0f1a';
   mc.fillRect(0, 0, size, size);
-  mc.fillStyle = '#1e293b';
+  // بلوكات الأحياء: كل حي بلون مختلف
+  for (const b of g.city.blocks) {
+    mc.fillStyle = b.type === 'water' ? '#125a96' : b.type === 'park' ? '#1b5a3c' : ZONE_TINT[b.zone] || '#1e293b';
+    mc.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
+  }
+  // الشوارع
+  mc.fillStyle = '#111827';
   for (let i = 0; i <= GRID; i++) {
     const c = i * BLOCK * s;
     const rw = ROAD * s;

@@ -14,6 +14,8 @@ const ASSETS = [
   './js/game.js',
   './js/missions.js',
   './js/render.js',
+  './js/gl3d.js',
+  './js/minimap.js',
   './js/sfx.js',
   './js/version.js',
 ];

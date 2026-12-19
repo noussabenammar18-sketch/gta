@@ -1,4 +1,5 @@
-// GTA: أساسيات الرسم ثلاثي الأبعاد (WebGL): ألوان، مصفوفات، وبناء الأشكال
+// GTA: أساسيات الرسم ثلاثي الأبعاد (WebGL): ألوان، مصفوفات، وبناء الأشكال مع خامات
+import { initTex, CELLS } from './tex.js';
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const frac = (x) => x - Math.floor(x);
@@ -55,32 +56,53 @@ let gl = null;
 let prog = null;
 let aPos = 0;
 let aCol = 0;
+let aUV = 0;
 let uVP = null;
 let uCam = null;
 let uFog = null;
 let vbo = null;
 let T = null;
-const op = { b: new Float32Array(7 * 40000), n: 0 };
-const tr = { b: new Float32Array(7 * 14000), n: 0 };
+const STRIDE = 10; // pos3 + col4 + uv(tile,u,v)
+const op = { b: new Float32Array(STRIDE * 40000), n: 0 };
+const tr = { b: new Float32Array(STRIDE * 14000), n: 0 };
 const P = new Float32Array(16);
 const V = new Float32Array(16);
 const VP = new Float32Array(16);
 const camRight = [0, 0, 0];
 const camUp = [0, 0, 0];
+let curTile = -1;
+let curScale = 1;
+
+// اختيار الخامة: tile = رقم البلاطة (-1 بلا خامة)، scale = وحدات العالم لكل تكرار
+export function mat(tile, scale) {
+  curTile = tile;
+  curScale = scale || 1;
+}
 
 function initGL(glc) {
   gl = glc;
-  const vs = `attribute vec3 aPos; attribute vec4 aCol; uniform mat4 uVP; uniform vec3 uCam;
-varying vec4 vCol; varying float vF;
+  const vs = `attribute vec3 aPos; attribute vec4 aCol; attribute vec3 aUV; uniform mat4 uVP; uniform vec3 uCam;
+varying vec4 vCol; varying float vF; varying vec3 vUV; varying float vD;
 void main() {
   gl_Position = uVP * vec4(aPos, 1.0);
   vCol = aCol;
+  vUV = aUV;
   float d = distance(aPos, uCam);
+  vD = d;
   vF = clamp(1.0 - (d - 620.0) / 1500.0, 0.0, 1.0);
 }`;
-  const fs = `precision mediump float; uniform vec3 uFog; varying vec4 vCol; varying float vF;
+  const fs = `precision mediump float; uniform vec3 uFog; uniform sampler2D uTex;
+varying vec4 vCol; varying float vF; varying vec3 vUV; varying float vD;
 void main() {
-  vec3 c = mix(uFog, vCol.rgb, vF);
+  vec3 tx = vec3(1.0);
+  if (vUV.x >= 0.0) {
+    float cx = mod(vUV.x, ${CELLS}.0);
+    float cy = floor(vUV.x / ${CELLS}.0);
+    vec2 l = fract(vUV.yz) * 0.96 + 0.02;
+    tx = texture2D(uTex, (vec2(cx, cy) + l) / ${CELLS}.0).rgb;
+    tx = mix(tx, vec3(1.0), smoothstep(600.0, 1500.0, vD));
+  }
+  vec3 c = mix(uFog, vCol.rgb * tx, vF);
   gl_FragColor = vec4(c, vCol.a);
 }`;
   const mk = (type, src) => {
@@ -95,13 +117,20 @@ void main() {
   gl.linkProgram(prog);
   aPos = gl.getAttribLocation(prog, 'aPos');
   aCol = gl.getAttribLocation(prog, 'aCol');
+  aUV = gl.getAttribLocation(prog, 'aUV');
   uVP = gl.getUniformLocation(prog, 'uVP');
   uCam = gl.getUniformLocation(prog, 'uCam');
   uFog = gl.getUniformLocation(prog, 'uFog');
+  gl.useProgram(prog);
+  const tex = initTex(gl);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
   vbo = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.enableVertexAttribArray(aPos);
   gl.enableVertexAttribArray(aCol);
+  gl.enableVertexAttribArray(aUV);
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
   gl.disable(gl.CULL_FACE);
@@ -166,29 +195,37 @@ export function beginFrame(g, glc, w, h, ex, ey, ez, cx, cy, cz, vfov, aspect) {
 }
 
 // ===== إضافة الرؤوس =====
-export function putV(x, y, z, r, g, b, a) {
+export function putV(x, y, z, r, g, b, a, u, v) {
   const B = T.b;
   let n = T.n;
-  if (n + 7 > B.length) {
+  if (n + STRIDE > B.length) {
     const nb = new Float32Array(B.length * 2);
     nb.set(B);
     T.b = nb;
   }
   T.b[n] = x; T.b[n + 1] = y; T.b[n + 2] = z;
   T.b[n + 3] = r; T.b[n + 4] = g; T.b[n + 5] = b; T.b[n + 6] = a;
-  T.n = n + 7;
+  T.b[n + 7] = curTile;
+  T.b[n + 8] = (u || 0) / curScale;
+  T.b[n + 9] = (v || 0) / curScale;
+  T.n = n + STRIDE;
 }
 // مستطيل مسطح أفقي (أرضية)
 export function hquad(x0, z0, x1, z1, y, c, k, a) {
   const r = Math.min(1, c[0] * k), g = Math.min(1, c[1] * k), b = Math.min(1, c[2] * k);
-  putV(x0, y, z0, r, g, b, a); putV(x0, y, z1, r, g, b, a); putV(x1, y, z1, r, g, b, a);
-  putV(x0, y, z0, r, g, b, a); putV(x1, y, z1, r, g, b, a); putV(x1, y, z0, r, g, b, a);
+  putV(x0, y, z0, r, g, b, a, x0, z0); putV(x0, y, z1, r, g, b, a, x0, z1); putV(x1, y, z1, r, g, b, a, x1, z1);
+  putV(x0, y, z0, r, g, b, a, x0, z0); putV(x1, y, z1, r, g, b, a, x1, z1); putV(x1, y, z0, r, g, b, a, x1, z0);
 }
 // وجه رباعي بأي اتجاه
 export function face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, c, k, a) {
   const r = Math.min(1, c[0] * k), g = Math.min(1, c[1] * k), b = Math.min(1, c[2] * k);
-  putV(ax, ay, az, r, g, b, a); putV(bx, by, bz, r, g, b, a); putV(cx, cy, cz, r, g, b, a);
-  putV(ax, ay, az, r, g, b, a); putV(cx, cy, cz, r, g, b, a); putV(dx, dy, dz, r, g, b, a);
+  let ux = bx - ax, uz = bz - az;
+  let L = Math.hypot(ux, uz);
+  if (L < 0.01) { ux = dx - ax; uz = dz - az; L = Math.hypot(ux, uz) || 1; }
+  ux /= L; uz /= L;
+  const ua = ax * ux + az * uz, ub = bx * ux + bz * uz, uc = cx * ux + cz * uz, ud = dx * ux + dz * uz;
+  putV(ax, ay, az, r, g, b, a, ua, ay); putV(bx, by, bz, r, g, b, a, ub, by); putV(cx, cy, cz, r, g, b, a, uc, cy);
+  putV(ax, ay, az, r, g, b, a, ua, ay); putV(cx, cy, cz, r, g, b, a, uc, cy); putV(dx, dy, dz, r, g, b, a, ud, dy);
 }
 // صندوق بمحاور العالم (مبانٍ، أشجار، أعمدة)
 export function aabb(x0, z0, x1, z1, y0, y1, c, k, a) {
@@ -212,42 +249,48 @@ export function rbox(cx, cz, ang, f0, f1, r0, r1, y0, y1, c, k, a) {
   face(x01, y0, z01, x11, y0, z11, x11, y1, z11, x01, y1, z01, c, k * shadeN(-sa, 0, ca), a);
   face(x00, y0, z00, x10, y0, z10, x10, y1, z10, x00, y1, z00, c, k * shadeN(sa, 0, -ca), a);
 }
-// مستطيل مواجه للكاميرا
+// عناصر بلا خامة (شفافة أو مسطحة)
 export function bill(x, y, z, hw, hh, c, k, a) {
   const r = Math.min(1, c[0] * k), g = Math.min(1, c[1] * k), b = Math.min(1, c[2] * k);
   const rx = camRight[0] * hw, ry = camRight[1] * hw, rz = camRight[2] * hw;
   const ux = camUp[0] * hh, uy = camUp[1] * hh, uz = camUp[2] * hh;
+  const t0 = curTile; curTile = -1;
   putV(x - rx - ux, y - ry - uy, z - rz - uz, r, g, b, a);
   putV(x + rx - ux, y + ry - uy, z + rz - uz, r, g, b, a);
   putV(x + rx + ux, y + ry + uy, z + rz + uz, r, g, b, a);
   putV(x - rx - ux, y - ry - uy, z - rz - uz, r, g, b, a);
   putV(x + rx + ux, y + ry + uy, z + rz + uz, r, g, b, a);
   putV(x - rx + ux, y - ry + uy, z - rz + uz, r, g, b, a);
+  curTile = t0;
 }
 // عمود ضوء شفاف (علامة المهمة)
 export function beam(x, z, hw, h, c, aBot, aTop) {
   const rx = camRight[0] * hw, rz = camRight[2] * hw;
   const r = c[0], g = c[1], b = c[2];
+  const t0 = curTile; curTile = -1;
   putV(x - rx, 0, z - rz, r, g, b, aBot);
   putV(x + rx, 0, z + rz, r, g, b, aBot);
   putV(x + rx, h, z + rz, r, g, b, aTop);
   putV(x - rx, 0, z - rz, r, g, b, aBot);
   putV(x + rx, h, z + rz, r, g, b, aTop);
   putV(x - rx, h, z - rz, r, g, b, aTop);
+  curTile = t0;
 }
 // حلقة على الأرض
 export function ring(x, z, r0, r1, y, c, a, seg) {
   const r = c[0], g = c[1], b = c[2];
+  const t0 = curTile; curTile = -1;
   for (let i = 0; i < seg; i++) {
     const a0 = (i / seg) * TAU, a1 = ((i + 1) / seg) * TAU;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-    putV(x + c0 * r0, y, z + s0 * r0, r, g, b, a);
-    putV(x + c0 * r1, y, z + s0 * r1, r, g, b, a);
-    putV(x + c1 * r1, y, z + s1 * r1, r, g, b, a);
-    putV(x + c0 * r0, y, z + s0 * r0, r, g, b, a);
-    putV(x + c1 * r1, y, z + s1 * r1, r, g, b, a);
-    putV(x + c1 * r0, y, z + s1 * r0, r, g, b, a);
+    putV(x + c0 * r0, y, z + s0 * r0, r, g, b, a, x + c0 * r1, z + s0 * r1);
+    putV(x + c0 * r1, y, z + s0 * r1, r, g, b, a, x + c0 * r1, z + s0 * r1);
+    putV(x + c1 * r1, y, z + s1 * r1, r, g, b, a, x + c1 * r1, z + s1 * r1);
+    putV(x + c0 * r0, y, z + s0 * r0, r, g, b, a, x + c0 * r0, z + s0 * r0);
+    putV(x + c1 * r1, y, z + s1 * r1, r, g, b, a, x + c1 * r1, z + s1 * r1);
+    putV(x + c1 * r0, y, z + s1 * r0, r, g, b, a, x + c1 * r0, z + s1 * r0);
   }
+  curTile = t0;
 }
 
 // ===== الطبقات =====
@@ -262,9 +305,11 @@ export function useTransparent() {
 function drawPass(arr) {
   if (!arr.n) return;
   gl.bufferData(gl.ARRAY_BUFFER, arr.b.subarray(0, arr.n), gl.DYNAMIC_DRAW);
-  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 28, 0);
-  gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, 28, 12);
-  gl.drawArrays(gl.TRIANGLES, 0, arr.n / 7);
+  const sb = STRIDE * 4;
+  gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, sb, 0);
+  gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, sb, 12);
+  gl.vertexAttribPointer(aUV, 3, gl.FLOAT, false, sb, 28);
+  gl.drawArrays(gl.TRIANGLES, 0, arr.n / STRIDE);
 }
 export function drawOpaque() {
   drawPass(op);

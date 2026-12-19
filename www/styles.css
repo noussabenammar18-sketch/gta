@@ -41,6 +41,41 @@ button {
   pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
 }
+#dmgFlash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #dc2626;
+  opacity: 0;
+}
+#labels,
+#floats {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.poi-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.8);
+  background: rgba(8, 12, 24, 0.55);
+  padding: 2px 7px;
+  border-radius: 8px;
+  display: none;
+}
+.float {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.6);
+  display: none;
+}
 #hud {
   position: absolute;
   inset: 0;

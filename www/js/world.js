@@ -1,20 +1,53 @@
-// مدينة GTA: توليد العالم ورسمه (شوارع، مبانٍ، حدائق، ماء، أشجار)
+// مدينة GTA: توليد العالم ورسمه (شوارع، مبانٍ، أحياء، حدائق، ماء، أشجار)
 export const BLOCK = 720;
 export const ROAD = 160;
 export const HALF = ROAD / 2;
-export const GRID = 6;
-export const WORLD = BLOCK * GRID; // 4320
+export const GRID = 8;
+export const WORLD = BLOCK * GRID; // 5760
 
 const TAU = Math.PI * 2;
+const clampI = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // نقاط مهمة على التقاطعات (أماكن يمكن الوصول إليها بالسيارة)
 export const POI = {
-  garage: { x: 3600, y: 2880, label: 'الكراج', cell: [4, 3], color: '#22d3ee' },
-  bank: { x: 2160, y: 2160, label: 'البنك', cell: [2, 2], color: '#facc15' },
-  gun: { x: 720, y: 2880, label: 'متجر الأسلحة', cell: [0, 3], color: '#4ade80' },
-  hospital: { x: 1440, y: 720, label: 'المستشفى', cell: [1, 0], color: '#f87171' },
-  hideout: { x: 3600, y: 720, label: 'المخبأ', cell: [4, 0], color: '#c084fc' },
+  garage: { x: 4320, y: 3600, label: 'الكراج', cell: [6, 5], color: '#22d3ee' },
+  bank: { x: 2880, y: 2880, label: 'البنك', cell: [4, 4], color: '#facc15' },
+  gun: { x: 720, y: 3600, label: 'متجر الأسلحة', cell: [1, 5], color: '#4ade80' },
+  hospital: { x: 1440, y: 720, label: 'المستشفى', cell: [2, 1], color: '#f87171' },
+  hideout: { x: 5040, y: 720, label: 'المخبأ', cell: [7, 1], color: '#c084fc' },
+  mall: { x: 1440, y: 4320, label: 'المول', cell: [2, 6], color: '#f472b6' },
+  port: { x: 5040, y: 5040, label: 'الميناء', cell: [7, 7], color: '#38bdf8' },
+  arena: { x: 3600, y: 1440, label: 'الاستاد', cell: [5, 2], color: '#fb923c' },
 };
+
+// خريطة الأحياء: كل حرف بلوك (الصف = y، الحرف = x)
+const ZONES = [
+  'RRRDDOOO',
+  'RRRDOOOO',
+  'RRDDDOOO',
+  'RDDDDDOO',
+  'DDDDDDII',
+  'IIDDDIII',
+  'IIRIIIPP',
+  'IIRIIIPP',
+];
+
+// خصائص كل حي: الاسم، ارتفاع المباني (معامل)، الألوان، نسب أنواع البلوك
+const ZONE_INFO = {
+  D: { name: 'وسط المدينة', hf: [1.05, 1.75], pal: ['#3a3f55', '#2f3d55', '#443d5e', '#33474f', '#4a3b48', '#3b3f5c'], city: 0.9, park: 0.04, water: 0, lot: 0.06 },
+  R: { name: 'الضواحي', hf: [0.6, 0.9], pal: ['#4d4134', '#3b4a3f', '#523a3c', '#5a4a3e', '#44403c', '#3f4a55'], city: 0.55, park: 0.28, water: 0, lot: 0.17 },
+  O: { name: 'الحي القديم', hf: [0.5, 0.78], pal: ['#5a4038', '#6b4a3a', '#704b32', '#523a3c', '#5d4a3a', '#7a5540', '#4b3a2e'], city: 0.84, park: 0.1, water: 0.06, lot: 0 },
+  I: { name: 'المنطقة الصناعية', hf: [0.45, 0.62], pal: ['#4b5563', '#57534e', '#646b78', '#705a44', '#52525b', '#5b6470'], city: 0.34, park: 0.08, water: 0, lot: 0.58 },
+  P: { name: 'الميناء', hf: [0.45, 0.6], pal: ['#475569', '#3f4a5a', '#5b6472', '#4a5568', '#5f6b7a'], city: 0.14, park: 0.04, water: 0.5, lot: 0.32 },
+};
+
+// اسم الحي عند نقطة في العالم
+export function districtAt(x, y) {
+  const i = clampI(Math.floor((x - HALF) / BLOCK), 0, GRID - 1);
+  const j = clampI(Math.floor((y - HALF) / BLOCK), 0, ZONES.length - 1);
+  const zi = ZONE_INFO[(ZONES[j] || '')[i]] || ZONE_INFO.R;
+  return zi.name;
+}
 
 function mulberry32(a) {
   return function () {
@@ -30,7 +63,6 @@ export function makeCity() {
   const rnd = mulberry32(20261218);
   const special = new Map();
   for (const k in POI) special.set(POI[k].cell[0] + ',' + POI[k].cell[1], POI[k]);
-  const palette = ['#3a3f55', '#4a3b48', '#33474f', '#443d5e', '#4d4134', '#2f3d55', '#523a3c', '#3b4a3f'];
   const buildings = [];
   const trees = [];
   const blocks = [];
@@ -42,20 +74,26 @@ export function makeCity() {
       const w = BLOCK - ROAD;
       const h = BLOCK - ROAD;
       const poi = special.get(i + ',' + j);
+      const zc = (ZONES[j] || '')[i] || 'R';
+      const zi = ZONE_INFO[zc] || ZONE_INFO.R;
       let type = 'city';
       if (!poi) {
         const r = rnd();
-        if (r < 0.12) type = 'park';
-        else if (r < 0.19) type = 'water';
-        else if (r < 0.3) type = 'lot';
+        if (r < zi.city) type = 'city';
+        else if (r < zi.city + zi.park) type = 'park';
+        else if (r < zi.city + zi.park + zi.water) type = 'water';
+        else type = 'lot';
       }
-      blocks.push({ i, j, x, y, w, h, type, label: poi ? poi.label : null });
+      blocks.push({ i, j, x, y, w, h, type, zone: zc, district: zi.name, label: poi ? poi.label : null });
 
       if (poi) {
         buildings.push({ x: x + 26, y: y + 26, w: w - 52, h: h - 52, color: '#262c40', win: rnd(), label: poi.label, special: true, sign: poi.color });
       } else if (type === 'city') {
-        const cols = rnd() < 0.6 ? 2 : 1;
-        const rows = rnd() < 0.6 ? 2 : 1;
+        let cols = rnd() < 0.6 ? 2 : 1;
+        let rows = rnd() < 0.6 ? 2 : 1;
+        if (zc === 'I') { cols = 1; rows = 1; }
+        else if (zc === 'O') { cols = 2; rows = 2; }
+        else if (zc === 'P') { cols = 2; rows = 1; }
         const gw = (w - 52) / cols;
         const gh = (h - 52) / rows;
         for (let a = 0; a < cols; a++) {
@@ -65,12 +103,14 @@ export function makeCity() {
             const bw = gw - 12;
             const bh = gh - 12;
             if (bw > 40 && bh > 40) {
-              buildings.push({ x: bx, y: by, w: bw, h: bh, color: palette[Math.floor(rnd() * palette.length)], win: rnd() });
+              const hf = zi.hf[0] + rnd() * (zi.hf[1] - zi.hf[0]);
+              buildings.push({ x: bx, y: by, w: bw, h: bh, color: zi.pal[Math.floor(rnd() * zi.pal.length)], win: rnd(), hf });
             }
           }
         }
       } else if (type === 'park') {
-        for (let k = 0; k < 8; k++) {
+        const n = zi === ZONE_INFO.R ? 11 : 8;
+        for (let k = 0; k < n; k++) {
           trees.push({ x: x + 40 + rnd() * (w - 80), y: y + 40 + rnd() * (h - 80), r: 20 + rnd() * 14 });
         }
       } else if (type === 'lot') {

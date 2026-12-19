@@ -1,5 +1,5 @@
 // عامل الخدمة: يخزن ملفات اللعبة لتعمل دون إنترنت في المتصفح
-const CACHE = 'gta-city-v1';
+const CACHE = 'gta-city-v2';
 const ASSETS = [
   './',
   './index.html',

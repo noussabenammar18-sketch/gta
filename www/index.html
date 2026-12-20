@@ -44,6 +44,7 @@
         <div class="weapon-chip">🔫 <span id="wName">مسدس</span> <b id="ammo">40</b></div>
         <div class="hud-btns">
           <button id="pauseBtn" class="icon-btn" aria-label="إيقاف مؤقت">⏸</button>
+          <button id="settingsBtn" class="icon-btn" aria-label="إعدادات">⚙️</button>
           <button id="muteBtn" class="icon-btn" aria-label="الصوت">🔊</button>
         </div>
       </div>
@@ -60,6 +61,12 @@
 
       <div class="controls">
         <div id="joy" class="joy"><div id="knob" class="knob"></div></div>
+        <div id="dpad" class="dpad" aria-label="أزرار الاتجاهات">
+          <button class="dpad-btn up" data-dir="up" aria-label="أعلى">▲</button>
+          <button class="dpad-btn left" data-dir="left" aria-label="يسار">◀</button>
+          <button class="dpad-btn right" data-dir="right" aria-label="يمين">▶</button>
+          <button class="dpad-btn down" data-dir="down" aria-label="أسفل">▼</button>
+        </div>
         <div class="btns">
           <button id="carBtn" class="tbtn mid" aria-label="استقلال / نزول">✋</button>
           <button id="sprintBtn" class="tbtn small" aria-label="جري">🏃</button>
@@ -67,6 +74,10 @@
           <button id="fireBtn" class="tbtn big" aria-label="إطلاق / فرامل">🔥</button>
         </div>
       </div>
+    </div>
+
+    <div id="settingsOverlay" class="overlay">
+      <div class="screen" id="settingsScreen"></div>
     </div>
 
     <div id="overlay" class="overlay"></div>

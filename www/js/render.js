@@ -31,8 +31,9 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
   const zm = clamp(1 / g.zoom, 0.8, 1.45);
   const aspect = w / Math.max(1, h);
   const vfov = clamp(2 * Math.atan(Math.tan(0.62) / aspect), 0.9, 1.62);
-  let back = 390 * zm;
-  const eyeH = 295 * zm;
+  const camDist = clamp(g.camDist || 0.55, 0.35, 1.6);
+  let back = 390 * zm * camDist;
+  const eyeH = 295 * zm * camDist;
   // منع الكاميرا من الدخول في مبنى: قصّر المسافة حتى أول مبنى في مسارها
   const maxBack = back;
   for (let d = 30; d <= maxBack; d += 20) {
@@ -180,7 +181,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
         aabb(rx, rz, rx + 34, rz + 26, hgt, hgt + 18, C_UNIT, 1.5, 1);
         if (frac(b.win * (2.9 + q * 0.7)) > 0.6) {
           const tx = b.x + 22 + f2 * Math.max(1, b.w - 78), tz = b.y + 22 + f1 * Math.max(1, b.h - 68);
-          aabb(tx, tz, tx + 26, tz + 26, hgt, hgt + 30, C_TANK, 1.5, 1);
+          aabb(tx, tz, tx + 26, tz + 26, hgt, hgt + 30, C_TANK, 1.3, 1);
         }
       }
     }

@@ -181,7 +181,7 @@ export function renderGame(g, glc, w, h, dpr, zoomBase) {
         aabb(rx, rz, rx + 34, rz + 26, hgt, hgt + 18, C_UNIT, 1.5, 1);
         if (frac(b.win * (2.9 + q * 0.7)) > 0.6) {
           const tx = b.x + 22 + f2 * Math.max(1, b.w - 78), tz = b.y + 22 + f1 * Math.max(1, b.h - 68);
-          aabb(tx, tz, tx + 26, tz + 26, hgt, hgt + 30, C_TANK, 1.3, 1);
+          aabb(tx, tz, tx + 26, tz + 26, hgt, hgt + 30, C_TANK, 1.5, 1);
         }
       }
     }

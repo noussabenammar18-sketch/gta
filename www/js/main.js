@@ -10,9 +10,18 @@ const gl = canvas.getContext('webgl', { antialias: true, alpha: false }) || canv
 const mm = $('minimap');
 const mmCtx = mm.getContext('2d');
 const SAVE_KEY = 'gta_save_v1';
+const SETTINGS_KEY = 'gta_settings_v1';
+const LAYOUT_KEY = 'gta_ctrl_layout_v1';
 const sfx = new Sfx();
 const input = { jx: 0, jy: 0, fire: false, sprint: false, keys: new Set(), kfire: false, ksprint: false };
 const hudCache = {};
+let settings = {};
+let layout = {};
+try { settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null') || {}; } catch (e) { settings = {}; }
+settings = Object.assign({ controlMode: 'arrows', camDist: 0.55, buttonScale: 1, mirrored: false, customize: false }, settings);
+try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null') || {}; } catch (e) { layout = {}; }
+let joyX = 0, joyY = 0;
+const arrowState = { up: false, down: false, left: false, right: false };
 let started = false;
 let paused = true;
 let dead = false;
@@ -23,6 +32,21 @@ let DPR = 1;
 let zoomBase = 1;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+function recomputeInput() {
+  const any = arrowState.up || arrowState.down || arrowState.left || arrowState.right;
+  if (any) {
+    let x = (arrowState.right ? 1 : 0) - (arrowState.left ? 1 : 0);
+    let y = (arrowState.down ? 1 : 0) - (arrowState.up ? 1 : 0);
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    input.jx = x;
+    input.jy = y;
+  } else {
+    input.jx = joyX;
+    input.jy = joyY;
+  }
+}
 
 function getSave() {
   try {
@@ -55,6 +79,7 @@ const hooks = {
 };
 const game = new Game(hooks);
 game.input = input;
+game.camDist = settings.camDist;
 window.__gta = game;
 window.__gtaInput = input;
 window.__gtaUi = { start, pause: togglePause };
@@ -165,7 +190,7 @@ resize();
 function helpHTML() {
   return `
     <div class="help">
-      <div><b>📱 الهاتف:</b> العصا للحركة والقيادة · 🔥 إطلاق / فرامل يد · 🚗 استقلال ونزول · 🏃 جري · 🔁 تبديل السلاح</div>
+      <div><b>📱 الهاتف:</b> أزرار الاتجاهات للحركة والقيادة · 🔥 إطلاق / فرامل يد · 🚗 استقلال ونزول · 🏃 جري · 🔁 تبديل السلاح · ⚙️ إعدادات</div>
       <div><b>⌨️ الكمبيوتر:</b> WASD حركة · F استقلال · مسافة إطلاق · Shift جري · Q تبديل السلاح · P إيقاف</div>
     </div>`;
 }
@@ -289,19 +314,22 @@ function setJoy(e) {
     dx /= m;
     dy /= m;
   }
-  input.jx = dx;
-  input.jy = dy;
+  joyX = dx;
+  joyY = dy;
+  recomputeInput();
   const k = (r.width / 2) * 0.42;
   knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
 }
 function endJoy(e) {
   if (joyId === null || (e && e.pointerId !== joyId)) return;
   joyId = null;
-  input.jx = 0;
-  input.jy = 0;
+  joyX = 0;
+  joyY = 0;
+  recomputeInput();
   knob.style.transform = 'translate(0, 0)';
 }
 joy.addEventListener('pointerdown', (e) => {
+  if (settings.customize) return;
   if (!started || paused || dead) return;
   e.preventDefault();
   joyId = e.pointerId;
@@ -322,6 +350,7 @@ joy.addEventListener('lostpointercapture', endJoy);
 // ===== أزرار اللمس =====
 function bindHold(el, on, off) {
   el.addEventListener('pointerdown', (e) => {
+    if (settings.customize) return;
     if (!started || paused || dead) return;
     e.preventDefault();
     try {
@@ -345,6 +374,7 @@ bindHold($('sprintBtn'), () => (input.sprint = true), () => (input.sprint = fals
 
 function tap(el, fn) {
   el.addEventListener('pointerdown', (e) => {
+    if (settings.customize) return;
     e.preventDefault();
     fn();
   });
@@ -355,6 +385,24 @@ tap($('carBtn'), () => {
 tap($('wpnBtn'), () => {
   if (started && !paused && !dead) game.switchWeapon();
 });
+
+// ===== أزرار الاتجاهات =====
+for (const btn of document.querySelectorAll('.dpad-btn')) {
+  const dir = btn.getAttribute('data-dir');
+  const set = (v) => { arrowState[dir] = v; recomputeInput(); };
+  btn.addEventListener('pointerdown', (e) => {
+    if (settings.customize) return;
+    if (!started || paused || dead) return;
+    e.preventDefault();
+    try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+    btn.classList.add('pressed');
+    set(true);
+  });
+  const end = () => { btn.classList.remove('pressed'); set(false); };
+  btn.addEventListener('pointerup', end);
+  btn.addEventListener('pointercancel', end);
+  btn.addEventListener('lostpointercapture', end);
+}
 $('pauseBtn').addEventListener('click', togglePause);
 $('muteBtn').addEventListener('click', () => {
   sfx.setMuted(!sfx.muted);
@@ -363,6 +411,7 @@ $('muteBtn').addEventListener('click', () => {
 $('muteBtn').textContent = sfx.muted ? '🔇' : '🔊';
 $('buyKit').addEventListener('click', () => game.buy('kit'));
 $('buySmg').addEventListener('click', () => game.buy('smg'));
+$('settingsBtn').addEventListener('click', () => openSettings());
 
 // ===== الإدخال: لوحة المفاتيح =====
 const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
@@ -475,6 +524,111 @@ function updateHud() {
   }
 }
 
+// ===== الإعدادات وتخصيص الأزرار =====
+function saveSettingsNow() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+}
+function saveLayoutNow() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+}
+function applyControlMode() {
+  const joyEl = $('joy');
+  const dpadEl = $('dpad');
+  const mode = settings.controlMode;
+  if (joyEl) joyEl.style.display = (mode === 'joystick' || mode === 'both') ? '' : 'none';
+  if (dpadEl) dpadEl.style.display = (mode === 'arrows' || mode === 'both') ? '' : 'none';
+}
+function applyLayout() {
+  const scale = settings.buttonScale || 1;
+  const ids = ['joy', 'dpad', 'carBtn', 'sprintBtn', 'wpnBtn', 'fireBtn'];
+  for (const id of ids) {
+    const el = $(id);
+    if (!el) continue;
+    const off = layout[id] || { x: 0, y: 0 };
+    el.style.transform = 'translate(' + off.x + 'px, ' + off.y + 'px) scale(' + scale + ')';
+    el.style.transformOrigin = 'center';
+  }
+}
+function makeDraggable(el) {
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    if (!settings.customize) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const id = el.id;
+    const startOff = layout[id] ? { x: layout[id].x, y: layout[id].y } : { x: 0, y: 0 };
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const move = (ev) => {
+      layout[id] = { x: startOff.x + (ev.clientX - startX), y: startOff.y + (ev.clientY - startY) };
+      applyLayout();
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      saveLayoutNow();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+}
+function renderSettings() {
+  const s = settings;
+  $('settingsScreen').innerHTML = `
+    <h2 class="ptitle">⚙️ إعدادات التحكم</h2>
+    <div class="setting-row">
+      <label>نمط التحكم</label>
+      <select id="setControlMode">
+        <option value="arrows" ${s.controlMode === 'arrows' ? 'selected' : ''}>أزرار اتجاهات</option>
+        <option value="joystick" ${s.controlMode === 'joystick' ? 'selected' : ''}>عصا تحكم (analogue)</option>
+        <option value="both" ${s.controlMode === 'both' ? 'selected' : ''}>كلاهما</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label>قرب الكاميرا: <span id="setCamDistVal">${Math.round(s.camDist * 100)}%</span></label>
+      <input type="range" id="setCamDist" min="35" max="160" value="${Math.round(s.camDist * 100)}">
+    </div>
+    <div class="setting-row">
+      <label>حجم الأزرار: <span id="setBtnScaleVal">${Math.round(s.buttonScale * 100)}%</span></label>
+      <input type="range" id="setBtnScale" min="70" max="140" value="${Math.round(s.buttonScale * 100)}">
+    </div>
+    <div class="setting-row">
+      <label><input type="checkbox" id="setMirror" ${s.mirrored ? 'checked' : ''}> عكس مواقع الأزرار (يمين/يسار)</label>
+    </div>
+    <div class="setting-row">
+      <button class="btn" id="toggleCustomize">${settings.customize ? 'إنهاء التخصيص' : 'تخصيص مواقع الأزرار (سحب)'}</button>
+    </div>
+    <div class="setting-row">
+      <button class="btn" id="resetLayout">إعادة تعيين مواقع الأزرار</button>
+    </div>
+    <div class="menu">
+      <button class="btn primary" id="closeSettings">تم</button>
+    </div>
+  `;
+  $('setControlMode').addEventListener('change', (e) => { settings.controlMode = e.target.value; applyControlMode(); saveSettingsNow(); });
+  $('setCamDist').addEventListener('input', (e) => { settings.camDist = parseInt(e.target.value) / 100; game.camDist = settings.camDist; $('setCamDistVal').textContent = Math.round(settings.camDist * 100) + '%'; saveSettingsNow(); });
+  $('setBtnScale').addEventListener('input', (e) => { settings.buttonScale = parseInt(e.target.value) / 100; $('setBtnScaleVal').textContent = Math.round(settings.buttonScale * 100) + '%'; applyLayout(); saveSettingsNow(); });
+  $('setMirror').addEventListener('change', (e) => { settings.mirrored = e.target.checked; document.body.classList.toggle('mirror', settings.mirrored); saveSettingsNow(); });
+  $('toggleCustomize').addEventListener('click', () => { settings.customize = !settings.customize; document.body.classList.toggle('customizing', settings.customize); saveSettingsNow(); renderSettings(); });
+  $('resetLayout').addEventListener('click', () => { for (const k in layout) delete layout[k]; saveLayoutNow(); applyLayout(); toast('تم إعادة التعيين', 'ok'); });
+  $('closeSettings').addEventListener('click', closeSettings);
+}
+function openSettings() {
+  $('settingsOverlay').classList.add('show');
+  renderSettings();
+}
+function closeSettings() {
+  $('settingsOverlay').classList.remove('show');
+  settings.customize = false;
+  document.body.classList.remove('customizing');
+  applyControlMode();
+  applyLayout();
+  saveSettingsNow();
+}
+
 // ===== حلقة اللعبة =====
 let lastTs = 0;
 function frame(ts) {
@@ -515,6 +669,10 @@ if (isNative) {
 }
 
 initLabels();
+document.body.classList.toggle('mirror', settings.mirrored);
+applyControlMode();
+applyLayout();
+for (const el of [$('joy'), $('dpad'), $('carBtn'), $('sprintBtn'), $('wpnBtn'), $('fireBtn')]) makeDraggable(el);
 if (!gl) {
   const overlay = $('overlay');
   overlay.classList.add('show');

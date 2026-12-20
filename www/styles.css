@@ -450,6 +450,94 @@ button {
   opacity: 0.35;
 }
 
+/* ===== أزرار الاتجاهات (D-pad) ===== */
+.dpad {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: 124px;
+  height: 124px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.dpad-btn {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.64);
+  color: #fff;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  padding: 0;
+  line-height: 1;
+}
+.dpad-btn.pressed {
+  transform: scale(0.9);
+  background: rgba(163, 230, 53, 0.35);
+}
+.dpad-btn.up { left: 42px; top: 0; }
+.dpad-btn.down { left: 42px; bottom: 0; }
+.dpad-btn.left { left: 0; top: 42px; }
+.dpad-btn.right { right: 0; top: 42px; }
+
+/* ===== وضع التخصيص ===== */
+body.customizing .joy,
+body.customizing .dpad,
+body.customizing .tbtn {
+  outline: 2px dashed #facc15;
+  outline-offset: 2px;
+}
+body.mirror .joy,
+body.mirror .dpad {
+  left: auto;
+  right: calc(18px + env(safe-area-inset-right));
+}
+body.mirror .btns {
+  right: auto;
+  left: calc(14px + env(safe-area-inset-left));
+}
+
+/* ===== صفوف الإعدادات ===== */
+.setting-row {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  text-align: right;
+}
+.setting-row label {
+  font-size: 13px;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+.setting-row select,
+.setting-row input[type='range'] {
+  width: 100%;
+}
+.setting-row select {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 14px;
+}
+.setting-row input[type='checkbox'] {
+  width: auto;
+  margin-left: 6px;
+}
+
 /* ===== الشاشات (بداية / إيقاف / إصابة) ===== */
 .overlay {
   position: absolute;
